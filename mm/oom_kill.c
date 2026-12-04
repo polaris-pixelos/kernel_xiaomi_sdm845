@@ -44,6 +44,9 @@
 #include <linux/memory_hotplug.h>
 #include <linux/show_mem_notifier.h>
 #include <linux/psi.h>
+#include <linux/file.h>
+#include <linux/pid.h>
+#include <linux/syscalls.h>
 
 #include <asm/tlb.h>
 #include "internal.h"
@@ -1416,4 +1419,93 @@ void check_panic_on_foreground_kill(struct task_struct *p)
 		show_mem_call_notifiers();
 		panic("Attempt to kill foreground task: %s", p->comm);
 	}
+}
+
+SYSCALL_DEFINE2(process_mrelease, int, pidfd, unsigned int, flags)
+{
+#ifdef CONFIG_MMU
+	struct mm_struct *mm = NULL;
+	struct task_struct *task;
+	struct task_struct *p;
+	struct pid *pid;
+	struct fd f;
+	long ret = 0;
+
+	if (flags)
+		return -EINVAL;
+
+	f = fdget(pidfd);
+	if (!f.file)
+		return -EBADF;
+
+	if (f.file->f_op != &pidfd_fops) {
+		ret = -EINVAL;
+		goto put_file;
+	}
+
+	pid = f.file->private_data;
+	task = get_pid_task(pid, PIDTYPE_PID);
+	if (!task) {
+		ret = -ESRCH;
+		goto put_file;
+	}
+
+	/*
+	 * Make sure to choose a thread which still has a reference to mm
+	 * during the group exit
+	 */
+	p = find_lock_task_mm(task);
+	if (!p) {
+		ret = -ESRCH;
+		goto put_task;
+	}
+
+	mm = p->mm;
+	/* If the work has been done already, just return with success */
+	if (test_bit(MMF_OOM_SKIP, &mm->flags)) {
+		task_unlock(p);
+		goto put_task;
+	}
+
+	/*
+	 * Check if the task is dying. Note that task_will_free_mem()
+	 * requires task_lock(p) held.
+	 */
+	if (!task_will_free_mem(p)) {
+		task_unlock(p);
+		ret = -EINVAL;
+		goto put_task;
+	}
+
+	if (!mmget_not_zero(mm)) {
+		task_unlock(p);
+		goto put_task;
+	}
+
+	task_unlock(p);
+
+	if (down_read_killable(&mm->mmap_sem)) {
+		ret = -EINTR;
+		goto drop_mm;
+	}
+	/*
+	 * Check MMF_OOM_SKIP again under mmap_sem protection to ensure
+	 * possible change in exit_mmap is seen
+	 */
+	if (!test_bit(MMF_OOM_SKIP, &mm->flags)) {
+		if (!__oom_reap_task_mm(mm))
+			ret = -EAGAIN;
+	}
+	up_read(&mm->mmap_sem);
+
+drop_mm:
+	mmput_async(mm);
+put_task:
+	put_task_struct(task);
+put_file:
+	fdput(f);
+	return ret;
+#else
+	return -ENOSYS;
+#endif
 }
