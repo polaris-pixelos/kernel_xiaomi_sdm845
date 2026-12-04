@@ -27,7 +27,9 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/err.h>
+#if !defined(OPENSSL_IS_BORINGSSL) && !defined(OPENSSL_NO_ENGINE)
 #include <openssl/engine.h>
+#endif
 
 /*
  * OpenSSL 3.0 deprecates the OpenSSL's ENGINE API.
@@ -99,6 +101,7 @@ static void display_openssl_errors(int l)
 	}
 }
 
+#if !defined(OPENSSL_IS_BORINGSSL) && !defined(OPENSSL_NO_ENGINE)
 static void drain_openssl_errors(void)
 {
 	const char *file;
@@ -108,6 +111,7 @@ static void drain_openssl_errors(void)
 		return;
 	while (ERR_get_error_line(&file, &line)) {}
 }
+#endif
 
 #define ERR(cond, fmt, ...)				\
 	do {						\
@@ -144,6 +148,10 @@ static EVP_PKEY *read_private_key(const char *private_key_name)
 	EVP_PKEY *private_key;
 
 	if (!strncmp(private_key_name, "pkcs11:", 7)) {
+#if defined(OPENSSL_IS_BORINGSSL) || defined(OPENSSL_NO_ENGINE)
+		private_key = NULL;
+		ERR(1, "PKCS#11 ENGINE is not supported");
+#else
 		ENGINE *e;
 
 		ENGINE_load_builtin_engines();
@@ -160,6 +168,7 @@ static EVP_PKEY *read_private_key(const char *private_key_name)
 		private_key = ENGINE_load_private_key(e, private_key_name,
 						      NULL, NULL);
 		ERR(!private_key, "%s", private_key_name);
+#endif
 	} else {
 		BIO *b;
 
