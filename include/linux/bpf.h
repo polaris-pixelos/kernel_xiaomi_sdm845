@@ -16,6 +16,7 @@
 #include <linux/rbtree_latch.h>
 #include <linux/numa.h>
 #include <linux/wait.h>
+#include <linux/mutex.h>
 
 struct bpf_verifier_env;
 struct perf_event;
