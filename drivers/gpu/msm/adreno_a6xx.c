@@ -2440,8 +2440,12 @@ static void a6xx_platform_setup(struct adreno_device *adreno_dev)
 	if (ADRENO_FEATURE(adreno_dev, ADRENO_SPTP_PC))
 		set_bit(ADRENO_SPTP_PC_CTRL, &adreno_dev->pwrctrl_flag);
 
-	if (!ADRENO_FEATURE(adreno_dev, ADRENO_APRIV))
-		gpudev->cp_rb_cntl |= (1 << 27);
+	/*
+	 * Keep hardware RPTR shadow writes enabled on !APRIV targets (scratch
+	 * is mapped unprivileged for them): preemption yield sequences cannot
+	 * be followed by CP_WHERE_AM_I, so NO_UPDATE (bit 27) leaves shadow
+	 * rptr stale after preemption init and IB submissions.
+	 */
 
 	/* Check efuse bits for various capabilties */
 	a6xx_check_features(adreno_dev);
