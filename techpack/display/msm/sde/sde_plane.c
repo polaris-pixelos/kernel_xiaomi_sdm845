@@ -1628,6 +1628,7 @@ static void sde_plane_rot_install_properties(struct drm_plane *plane,
 	struct sde_mdss_cfg *catalog)
 {
 	struct sde_plane *psde = to_sde_plane(plane);
+	struct msm_drm_private *priv;
 	unsigned long supported_rotations = DRM_MODE_ROTATE_0 |
 			DRM_MODE_REFLECT_X | DRM_MODE_REFLECT_Y;
 	int ret = 0;
@@ -1638,18 +1639,38 @@ static void sde_plane_rot_install_properties(struct drm_plane *plane,
 	} else if (!catalog) {
 		SDE_ERROR("invalid catalog\n");
 		return;
+	} else if (!plane->dev || !plane->dev->dev_private) {
+		SDE_ERROR("invalid drm device\n");
+		return;
 	}
 
 	if (psde->features & BIT(SDE_SSPP_TRUE_INLINE_ROT))
 		supported_rotations |= DRM_MODE_ROTATE_0 | DRM_MODE_ROTATE_90 |
 			DRM_MODE_ROTATE_180 | DRM_MODE_ROTATE_270;
 
-	ret = drm_plane_create_rotation_property(plane,
-			DRM_MODE_ROTATE_0, supported_rotations);
-	if (ret) {
-		DRM_ERROR("create rotation property failed: %d\n", ret);
-		return;
+	priv = plane->dev->dev_private;
+	/*
+	 * Legacy sde-drm userspace caches one global property ID per plane
+	 * property name and omits DRM_MODE_ROTATE_0 for 0/reflect-only cases.
+	 * Share one "rotation" property across planes and clear
+	 * plane->rotation_property so sde_plane_atomic_{set,get}_property
+	 * can normalize legacy bitmasks before core validation rejects 0x0.
+	 */
+	if (!priv->rot_property) {
+		ret = drm_plane_create_rotation_property(plane,
+				DRM_MODE_ROTATE_0, supported_rotations);
+		if (ret) {
+			DRM_ERROR("create rotation property failed: %d\n", ret);
+			return;
+		}
+		priv->rot_property = plane->rotation_property;
+	} else {
+		drm_object_attach_property(&plane->base, priv->rot_property,
+				DRM_MODE_ROTATE_0);
+		if (plane->state)
+			plane->state->rotation = DRM_MODE_ROTATE_0;
 	}
+	plane->rotation_property = NULL;
 }
 
 void sde_plane_clear_multirect(const struct drm_plane_state *drm_state)
@@ -3997,6 +4018,8 @@ static int sde_plane_atomic_set_property(struct drm_plane *plane,
 		uint64_t val)
 {
 	struct sde_plane *psde = plane ? to_sde_plane(plane) : NULL;
+	struct msm_drm_private *priv = (plane && plane->dev) ?
+			plane->dev->dev_private : NULL;
 	struct sde_plane_state *pstate;
 	int idx, ret = -EINVAL;
 
@@ -4006,6 +4029,14 @@ static int sde_plane_atomic_set_property(struct drm_plane *plane,
 		SDE_ERROR("invalid plane\n");
 	} else if (!state) {
 		SDE_ERROR_PLANE(psde, "invalid state\n");
+	} else if (priv && priv->rot_property &&
+			property == priv->rot_property) {
+		if (!(val & DRM_MODE_ROTATE_MASK))
+			val |= DRM_MODE_ROTATE_0;
+		if (is_power_of_2(val & DRM_MODE_ROTATE_MASK)) {
+			state->rotation = val;
+			ret = 0;
+		}
 	} else {
 		pstate = to_sde_plane_state(state);
 		ret = msm_property_atomic_set(&psde->property_info,
@@ -4051,6 +4082,8 @@ static int sde_plane_atomic_get_property(struct drm_plane *plane,
 		struct drm_property *property, uint64_t *val)
 {
 	struct sde_plane *psde = plane ? to_sde_plane(plane) : NULL;
+	struct msm_drm_private *priv = (plane && plane->dev) ?
+			plane->dev->dev_private : NULL;
 	struct sde_plane_state *pstate;
 	int ret = -EINVAL;
 
@@ -4058,6 +4091,12 @@ static int sde_plane_atomic_get_property(struct drm_plane *plane,
 		SDE_ERROR("invalid plane\n");
 	} else if (!state) {
 		SDE_ERROR("invalid state\n");
+	} else if (priv && priv->rot_property &&
+			property == priv->rot_property) {
+		if (val) {
+			*val = state->rotation;
+			ret = 0;
+		}
 	} else {
 		SDE_DEBUG_PLANE(psde, "\n");
 		pstate = to_sde_plane_state(state);
@@ -4284,6 +4323,7 @@ static void sde_plane_reset(struct drm_plane *plane)
 			pstate->property_values);
 
 	pstate->base.plane = plane;
+	pstate->base.rotation = DRM_MODE_ROTATE_0;
 
 	plane->state = &pstate->base;
 }

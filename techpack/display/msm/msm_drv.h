@@ -676,6 +676,7 @@ struct msm_drm_private {
 	struct drm_property *plane_property[PLANE_PROP_COUNT];
 	struct drm_property *crtc_property[CRTC_PROP_COUNT];
 	struct drm_property *conn_property[CONNECTOR_PROP_COUNT];
+	struct drm_property *rot_property;
 
 	/* Color processing properties for the crtc */
 	struct drm_property **cp_property;
