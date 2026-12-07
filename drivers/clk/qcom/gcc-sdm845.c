@@ -715,10 +715,11 @@ static struct clk_init_data gcc_qupv3_wrap0_s6_clk_src_init = {
 	.num_parents = 4,
 	.flags = CLK_SET_RATE_PARENT,
 	.ops = &clk_rcg2_ops,
-	VDD_CX_FMAX_MAP3(
+	VDD_CX_FMAX_MAP4(
 		MIN, 19200000,
 		LOWER, 75000000,
-		LOW, 100000000),
+		LOW, 100000000,
+		NOMINAL, 128000000),
 };
 
 static struct clk_rcg2 gcc_qupv3_wrap0_s6_clk_src = {
