@@ -10,13 +10,19 @@ sdm845-v2-mtp-overlay.dtbo-base := sdm845-v2.dtb
 sdm845-v2.1-mtp-overlay.dtbo-base := sdm845-v2.1.dtb
 perseus-mp-v2.1-overlay.dtbo-base := sdm845-v2.1.dtb
 else
+ifneq ($(CONFIG_MACH_XIAOMI_SDM845),y)
 dtb-$(CONFIG_ARCH_SDM845) += \
 	sdm845-mtp.dtb \
 	sdm845-v2-mtp.dtb \
-	sdm845-v2.1-mtp.dtb \
-	xiaomi/beryllium/beryllium-mp-v2.1.dtb \
-	xiaomi/dipper/dipper-mp-v2.1.dtb \
-	xiaomi/equuleus/equuleus-mp-v2.1.dtb \
+	sdm845-v2.1-mtp.dtb
+endif
+dtb-$(CONFIG_MACH_XIAOMI_E10) += \
+	xiaomi/beryllium/beryllium-mp-v2.1.dtb
+dtb-$(CONFIG_MACH_XIAOMI_E1N) += \
+	xiaomi/dipper/dipper-mp-v2.1.dtb
+dtb-$(CONFIG_MACH_XIAOMI_E1S) += \
+	xiaomi/equuleus/equuleus-mp-v2.1.dtb
+dtb-$(CONFIG_MACH_XIAOMI_D5X) += \
 	xiaomi/polaris/polaris-p0.dtb \
 	xiaomi/polaris/polaris-p0-v2.dtb \
 	xiaomi/polaris/polaris-p1.dtb \
@@ -30,7 +36,8 @@ dtb-$(CONFIG_ARCH_SDM845) += \
 	xiaomi/polaris/polaris-p3-v2.1.dtb \
 	xiaomi/polaris/polaris-mp.dtb \
 	xiaomi/polaris/polaris-mp-v2.dtb \
-	xiaomi/polaris/polaris-mp-v2.1.dtb \
+	xiaomi/polaris/polaris-mp-v2.1.dtb
+dtb-$(CONFIG_MACH_XIAOMI_E8) += \
 	xiaomi/ursa/ursa-mp-v2.1.dtb
 endif
 
