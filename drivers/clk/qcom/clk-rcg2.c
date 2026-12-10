@@ -45,7 +45,7 @@
 #define D_REG			0x10
 
 /* Dynamic Frequency Scaling */
-#define MAX_PERF_LEVEL		8
+#define MAX_PERF_LEVEL		16
 #define SE_CMD_DFSR_OFFSET	0x14
 #define SE_CMD_DFS_EN		BIT(0)
 #define SE_PERF_DFSR(level)	(0x1c + 0x4 * (level))
@@ -1652,11 +1652,28 @@ static int clk_rcg2_dfs_populate_freq_table(struct clk_rcg2 *rcg)
 		return -ENOMEM;
 	rcg->freq_tbl = freq_tbl;
 
+	/*
+	 * QUPv3 RCGs expose up to 16 DFS performance levels (4-bit PERF
+	 * field in SE_CMD_DFSR). Parsing only the first 8 hides the
+	 * high-speed entries - e.g. the SDM845 v2 102.4 MHz root needed by
+	 * the BT HSUART (qupv3_wrap0_s6) at 3.2 Mbps with 32x oversampling -
+	 * and caps qcom_find_freq() at 80 MHz for any faster request.
+	 * Unprogrammed SE_PERF_DFSR slots read back as 0 and compute to
+	 * the 19.2 MHz TCXO rate, so stop at the first 0 Hz or
+	 * non-increasing rate: this keeps the table sorted and
+	 * zero-terminated as qcom_find_freq() expects, and adapts to
+	 * the programmed level count (11 on SDM845 v1, 15 on v2).
+	 */
 	for (i = 0; i < MAX_PERF_LEVEL; i++) {
-		ret =
-		clk_rcg2_dfs_populate_freq(&rcg->clkr.hw, i, freq_tbl + i);
+		ret = clk_rcg2_dfs_populate_freq(&rcg->clkr.hw, i,
+						freq_tbl + i);
 		if (ret)
 			return ret;
+		if (!freq_tbl[i].freq ||
+		    (i && freq_tbl[i].freq <= freq_tbl[i - 1].freq)) {
+			memset(&freq_tbl[i], 0, sizeof(freq_tbl[i]));
+			break;
+		}
 	}
 	return 0;
 }

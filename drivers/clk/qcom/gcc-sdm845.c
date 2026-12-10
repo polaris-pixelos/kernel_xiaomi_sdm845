@@ -4345,6 +4345,16 @@ static int gcc_sdm845_probe(struct platform_device *pdev)
 		return ret;
 	}
 
+	/*
+	 * clk_rcg2_enable_dfs() replaces the RCG ops with clk_rcg2_dfs_ops
+	 * (no .set_rate/.enable - the consumer selects the DFS level from
+	 * its own I/O region). Re-apply the v2 fixup so the software
+	 * freq_tbl used for rate rounding matches the v2 hardware DFS
+	 * entries (adds the 102.4 MHz root that the BT HSUART needs for
+	 * 3.2 Mbps) instead of the stale v1 table.
+	 */
+	gcc_sdm845_fixup(pdev);
+
 	ret = qcom_cc_really_probe(pdev, &gcc_sdm845_desc, regmap);
 	if (ret) {
 		dev_err(&pdev->dev, "Failed to register GCC clocks\n");
