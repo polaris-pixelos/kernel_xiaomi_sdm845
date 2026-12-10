@@ -870,6 +870,19 @@ int nfc_ioctl_power_states(struct file *filp, unsigned long arg)
 			gpio_set_value(nqx_dev->firm_gpio, 0);
 			usleep_range(10000, 10100);
 		}
+		/*
+		 * nfcc_reboot() leaves VEN high across warm reboot, so a NFCC
+		 * left in NCI standby latches that state into the next boot and
+		 * NACKs the first CORE_RESET (GENi i2c -ENOTCONN / nfc_write -107).
+		 * Force a genuine VEN low->high cycle when VEN is already high and
+		 * the eSE is not holding it, mirroring a real cold reset.
+		 */
+		if (gpio_get_value(nqx_dev->en_gpio) &&
+		    !(gpio_is_valid(nqx_dev->ese_gpio) &&
+		      gpio_get_value(nqx_dev->ese_gpio))) {
+			gpio_set_value(nqx_dev->en_gpio, 0);
+			usleep_range(10000, 10100);
+		}
 		gpio_set_value(nqx_dev->en_gpio, 1);
 		usleep_range(10000, 10100);
 		if (nqx_dev->pdata->clk_pin_voting) {
