@@ -371,6 +371,7 @@ static ssize_t nfc_write(struct file *filp, const char __user *buf,
 	struct nqx_dev *nqx_dev = filp->private_data;
 	char *tmp = NULL;
 	int ret = 0;
+	int retry_cnt;
 
 	if (!nqx_dev) {
 		ret = -ENODEV;
@@ -391,10 +392,30 @@ static ssize_t nfc_write(struct file *filp, const char __user *buf,
 		goto out;
 	}
 
-	ret = i2c_master_send(nqx_dev->client, tmp, count);
-	if (ret != count) {
+	/*
+	 * The NFCC enables NCI standby (A009 timeout, 400 ms) once the HAL
+	 * has pushed its config.  While in standby it NACKs the first I2C
+	 * write (GENi maps I2C_NACK to -ENOTCONN), but that very address
+	 * phase wakes it up; a retry ~10 ms later succeeds.  A single-shot
+	 * write returning -EIO makes the HAL burn its 6 retries and abort
+	 * into a (broken) FW-download recovery path instead, leaving
+	 * nfc.core_reset_ntf_count=0 and NFC non-functional.
+	 * Retry like the stock/Lineage kernel: up to MAX_RETRY_COUNT
+	 * attempts, 10 ms apart.
+	 */
+	retry_cnt = 0;
+	while (retry_cnt < MAX_RETRY_COUNT &&
+	       (ret = i2c_master_send(nqx_dev->client, tmp, count)) != count) {
 		dev_err(&nqx_dev->client->dev,
-		"%s: failed to write %d\n", __func__, ret);
+			"%s: failed to write %d, retry %d\n",
+			__func__, ret, retry_cnt);
+		usleep_range(10000, 11000);
+		retry_cnt++;
+	}
+	if (retry_cnt >= MAX_RETRY_COUNT) {
+		dev_err(&nqx_dev->client->dev,
+			"%s: failed to write after %d retries\n",
+			__func__, retry_cnt);
 		ret = -EIO;
 		goto out_free;
 	}
