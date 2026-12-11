@@ -1346,6 +1346,20 @@ static void wcd_ctrl_component_unbind(struct device *dev,
 	cntl->m_dev = NULL;
 	cntl->m_ops = NULL;
 
+	/*
+	 * Remove the cpeN_state proc entry first: it holds a pointer to this
+	 * cntl as private_data.  If a component bind fails after this entry
+	 * was registered (e.g. wcd-spi DMA alloc failure rolls back the whole
+	 * master), wcd_dsp_cntl_init() kfrees the cntl while the entry stays
+	 * live.  A subsequent poll/read from the audio HAL then dereferences
+	 * the freed cntl (add_wait_queue on a dead waitqueue -> list_add
+	 * corruption BUG -> kernel panic).
+	 */
+	if (cntl->ssr_entry.entry) {
+		snd_info_free_entry(cntl->ssr_entry.entry);
+		cntl->ssr_entry.entry = NULL;
+	}
+
 	/* Remove the sysfs entries */
 	wcd_cntl_sysfs_remove(cntl);
 
