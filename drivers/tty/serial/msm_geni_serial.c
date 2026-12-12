@@ -1277,6 +1277,13 @@ static void msm_geni_serial_start_tx(struct uart_port *uport)
 	unsigned int geni_status;
 	unsigned int geni_ios;
 	static unsigned int ios_log_limit;
+	if (uport->mapbase == 0x898000) {
+		struct circ_buf *xmit = &uport->state->xmit;
+		pr_info("bt-tx: start_tx baud %u pending %d rpm_active %d\n",
+			msm_port->cur_baud,
+			uart_circ_chars_pending(xmit),
+			pm_runtime_active(uport->dev));
+	}
 
 	if (!uart_console(uport) && !pm_runtime_active(uport->dev)) {
 		IPC_LOG_MSG(msm_port->ipc_log_misc,
@@ -1761,6 +1768,16 @@ static int handle_rx_hs(struct uart_port *uport,
 	if (drop_rx)
 		return 0;
 
+	if (uport->mapbase == 0x898000 && msm_port->cur_baud > 1000000) {
+		static int bt_rx_logs;
+		if (bt_rx_logs < 12 && rx_bytes > 0) {
+			bt_rx_logs++;
+			pr_info("bt-rx: baud %u n %d bytes %*ph\n",
+				msm_port->cur_baud, rx_bytes,
+				rx_bytes > 16 ? 16 : rx_bytes,
+				msm_port->rx_fifo);
+		}
+	}
 	rx_char = (unsigned char *)msm_port->rx_fifo;
 	ret = tty_insert_flip_string(tport, rx_char, rx_bytes);
 	if (ret != rx_bytes) {
