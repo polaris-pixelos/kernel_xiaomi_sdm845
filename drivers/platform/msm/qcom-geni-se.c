@@ -17,6 +17,7 @@
 #include <linux/pm_runtime.h>
 #include <linux/qcom-geni-se.h>
 #include <linux/spinlock.h>
+#include <linux/string.h>
 #include <linux/pinctrl/consumer.h>
 
 #define GENI_SE_IOMMU_VA_START	(0x40000000)
@@ -1167,6 +1168,31 @@ int geni_se_clk_tbl_get(struct se_geni_rsc *rsc, unsigned long **tbl)
 	rsc->num_clk_levels = i;
 	*tbl = rsc->clk_perf_tbl;
 	ret = rsc->num_clk_levels;
+
+	/*
+	 * Dump the enumerated levels for the BT HSUART root so a table that
+	 * stops before 102.4 MHz is visible in dmesg. clk_round_rate() below
+	 * drives clk_rcg2_dfs_determine_rate(), which builds the RCG DFS table
+	 * lazily, so this also reveals whether that path ran at all.
+	 */
+	{
+		/*
+		 * BT HSUART is SE6 on QUPv3 wrapper 0 (8c0000). Gate on the
+		 * wrapper device so this stays a consumer-side check and does
+		 * not need clk-provider.h.
+		 */
+		const char *dn = dev_name(rsc->wrapper_dev);
+
+		if (dn && strstr(dn, "8c0000")) {
+			int j;
+
+			pr_info("bt-clk-tbl: %s levels %d\n", dn,
+				rsc->num_clk_levels);
+			for (j = 0; j < rsc->num_clk_levels; j++)
+				pr_info("bt-clk-tbl:   [%d] %lu\n", j,
+					rsc->clk_perf_tbl[j]);
+		}
+	}
 exit_se_clk_tbl_get:
 	mutex_unlock(&geni_se_dev->geni_dev_lock);
 	return ret;

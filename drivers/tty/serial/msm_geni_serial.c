@@ -2780,6 +2780,20 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 			"src_clk freq_diff:%d baud:%d clk_rate:%d clk_div:%d\n",
 			clk_freq_diff, baud, clk_rate, clk_div);
 
+	/*
+	 * Trace the BT HSUART (0x898000) clock selection. At 3.2 Mbps with 32x
+	 * oversampling the SE needs a 102.4 MHz root; a lower root undersamples
+	 * and corrupts the HCI stream (invalid proto byte 0xF8/0xF9). Dump the
+	 * chosen DFS index, the root it resolved to and the effective rate so a
+	 * wrong level is visible without CONFIG_DEBUG_FS.
+	 */
+	if (uport->mapbase == 0x898000)
+		dev_info(uport->dev,
+			 "bt-clk: baud %u sampling %d desired %lu -> idx %u root %lu div %d effective %lu (diff %d)\n",
+			 baud, uart_sampling, desired_rate, clk_idx, clk_rate,
+			 clk_div, clk_div ? clk_rate / clk_div : 0,
+			 clk_freq_diff);
+
 	uport->uartclk = clk_rate;
 	clk_set_rate(port->serial_rsc.se_clk, clk_rate);
 	ser_clk_cfg |= SER_CLK_EN;
