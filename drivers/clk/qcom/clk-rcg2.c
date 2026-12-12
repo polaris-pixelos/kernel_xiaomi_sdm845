@@ -15,6 +15,7 @@
 #include <linux/math64.h>
 #include <linux/clk.h>
 #include <linux/slab.h>
+#include <linux/string.h>
 
 #include <asm/div64.h>
 
@@ -1645,12 +1646,17 @@ static int clk_rcg2_dfs_populate_freq(struct clk_hw *hw, unsigned int l,
 static int clk_rcg2_dfs_populate_freq_table(struct clk_rcg2 *rcg)
 {
 	struct freq_tbl *freq_tbl;
+	const char *name = clk_hw_get_name(&rcg->clkr.hw);
+	bool trace;
 	int i, ret;
 
 	freq_tbl = kcalloc(MAX_PERF_LEVEL + 1, sizeof(*freq_tbl), GFP_KERNEL);
 	if (!freq_tbl)
 		return -ENOMEM;
 	rcg->freq_tbl = freq_tbl;
+
+	/* Only trace the BT HSUART root; every QUPv3 RCG builds a DFS table. */
+	trace = name && !strcmp(name, "gcc_qupv3_wrap0_s6_clk_src");
 
 	/*
 	 * QUPv3 RCGs expose up to 16 DFS performance levels (4-bit PERF
@@ -1669,8 +1675,20 @@ static int clk_rcg2_dfs_populate_freq_table(struct clk_rcg2 *rcg)
 						freq_tbl + i);
 		if (ret)
 			return ret;
+		/*
+		 * Dump every slot so a truncated table is diagnosable from
+		 * dmesg: the BT HSUART needs the 102.4 MHz level, and stopping
+		 * early at a non-increasing slot would hide it.
+		 */
+		if (trace)
+			pr_info("clk-dfs: %s slot %d freq %lu pre_div %u src %u m %u n %u\n",
+				name, i, freq_tbl[i].freq, freq_tbl[i].pre_div,
+				freq_tbl[i].src, freq_tbl[i].m, freq_tbl[i].n);
 		if (!freq_tbl[i].freq ||
 		    (i && freq_tbl[i].freq <= freq_tbl[i - 1].freq)) {
+			if (trace)
+				pr_info("clk-dfs: %s stops at slot %d (%d levels)\n",
+					name, i, i);
 			memset(&freq_tbl[i], 0, sizeof(freq_tbl[i]));
 			break;
 		}
