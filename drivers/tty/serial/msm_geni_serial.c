@@ -2746,7 +2746,21 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 
 	//Client must control Flow, don't touch RFR during baud change.
 	port->bypass_flow_control = true;
+	if (uport->mapbase == 0x898000) {
+		u32 st = geni_read_reg_nolog(uport->membase,
+					     SE_GENI_RX_FIFO_STATUS);
+		pr_info("bt-fifo: pre-stop rx_wc %u last %u status 0x%x\n",
+			st & RX_FIFO_WC_MSK,
+			(st & RX_LAST) ? ((st & RX_LAST_BYTE_VALID_MSK) >>
+					  RX_LAST_BYTE_VALID_SHFT) : 0, st);
+	}
 	msm_geni_serial_stop_rx(uport);
+	if (uport->mapbase == 0x898000) {
+		u32 st = geni_read_reg_nolog(uport->membase,
+					     SE_GENI_RX_FIFO_STATUS);
+		pr_info("bt-fifo: post-stop rx_wc %u status 0x%x (baud %u -> new)\n",
+			st & RX_FIFO_WC_MSK, st, port->cur_baud);
+	}
 	port->bypass_flow_control = false;
 
 	/* baud rate */
@@ -2881,6 +2895,12 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 				bits_per_char, stop_bit_len);
 exit_set_termios:
 	msm_geni_serial_start_rx(uport);
+	if (uport->mapbase == 0x898000) {
+		u32 st = geni_read_reg_nolog(uport->membase,
+					     SE_GENI_RX_FIFO_STATUS);
+		pr_info("bt-fifo: post-start_rx rx_wc %u status 0x%x baud %u\n",
+			st & RX_FIFO_WC_MSK, st, port->cur_baud);
+	}
 	if (!uart_console(uport))
 		msm_geni_serial_power_off(uport);
 	return;
