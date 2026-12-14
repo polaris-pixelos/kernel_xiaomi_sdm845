@@ -727,11 +727,15 @@ static void msm_geni_serial_set_mctrl(struct uart_port *uport,
 	u32 uart_manual_rfr = 0;
 	struct msm_geni_serial_port *port = GET_DEV_PORT(uport);
 
-	if (device_pending_suspend(uport)) {
-		IPC_LOG_MSG(port->ipc_log_misc,
-			"%s.Device is suspended, %s: mctrl=0x%x\n",
-			 __func__, current->comm, mctrl);
-		return;
+	if (!uart_console(uport)) {
+		pm_runtime_get_noresume(uport->dev);
+		if (!pm_runtime_active(uport->dev)) {
+			pm_runtime_put_noidle(uport->dev);
+			IPC_LOG_MSG(port->ipc_log_misc,
+				"%s.Device is suspended, %s: mctrl=0x%x\n",
+				 __func__, current->comm, mctrl);
+			return;
+		}
 	}
 	if (!(mctrl & TIOCM_RTS)) {
 		uart_manual_rfr |= (UART_MANUAL_RFR_EN | UART_RFR_NOT_READY);
@@ -743,6 +747,10 @@ static void msm_geni_serial_set_mctrl(struct uart_port *uport,
 							SE_UART_MANUAL_RFR);
 	/* Write to flow control must complete before return to client*/
 	mb();
+	if (!uart_console(uport)) {
+		pm_runtime_mark_last_busy(uport->dev);
+		pm_runtime_put_autosuspend(uport->dev);
+	}
 	IPC_LOG_MSG(port->ipc_log_misc,
 			"%s:%s, mctrl=0x%x, manual_rfr=0x%x, flow=%s\n",
 			__func__, current->comm, mctrl, uart_manual_rfr,
@@ -1282,13 +1290,6 @@ static void msm_geni_serial_start_tx(struct uart_port *uport)
 	unsigned int geni_status;
 	unsigned int geni_ios;
 	static unsigned int ios_log_limit;
-	if (uport->mapbase == 0x898000) {
-		struct circ_buf *xmit = &uport->state->xmit;
-		pr_info("bt-tx: start_tx baud %u pending %d rpm_active %d\n",
-			msm_port->cur_baud,
-			uart_circ_chars_pending(xmit),
-			pm_runtime_active(uport->dev));
-	}
 
 	if (!uart_console(uport) && !pm_runtime_active(uport->dev)) {
 		IPC_LOG_MSG(msm_port->ipc_log_misc,
@@ -1773,16 +1774,6 @@ static int handle_rx_hs(struct uart_port *uport,
 	if (drop_rx)
 		return 0;
 
-	if (uport->mapbase == 0x898000 && msm_port->cur_baud > 1000000) {
-		static int bt_rx_logs;
-		if (bt_rx_logs < 12 && rx_bytes > 0) {
-			bt_rx_logs++;
-			pr_info("bt-rx: baud %u n %d bytes %*ph\n",
-				msm_port->cur_baud, rx_bytes,
-				rx_bytes > 16 ? 16 : rx_bytes,
-				msm_port->rx_fifo);
-		}
-	}
 	rx_char = (unsigned char *)msm_port->rx_fifo;
 	ret = tty_insert_flip_string(tport, rx_char, rx_bytes);
 	if (ret != rx_bytes) {
@@ -2028,16 +2019,6 @@ static int msm_geni_serial_handle_dma_rx(struct uart_port *uport, bool drop_rx)
 		}
 	}
 
-	if (uport->mapbase == 0x898000 && msm_port->cur_baud > 1000000) {
-		static int bt_dma_rx_logs;
-		if (bt_dma_rx_logs < 8) {
-			bt_dma_rx_logs++;
-			pr_info("bt-dma-rx: baud %u n %u bytes %*ph\n",
-				msm_port->cur_baud, rx_bytes,
-				rx_bytes > 16 ? 16 : rx_bytes,
-				msm_port->rx_buf);
-		}
-	}
 	tport = &uport->state->port;
 	ret = tty_insert_flip_string(tport,
 				     (unsigned char *)(msm_port->rx_buf),
@@ -2780,21 +2761,7 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 
 	//Client must control Flow, don't touch RFR during baud change.
 	port->bypass_flow_control = true;
-	if (uport->mapbase == 0x898000) {
-		u32 st = geni_read_reg_nolog(uport->membase,
-					     SE_GENI_RX_FIFO_STATUS);
-		pr_info("bt-fifo: pre-stop rx_wc %u last %u status 0x%x\n",
-			st & RX_FIFO_WC_MSK,
-			(st & RX_LAST) ? ((st & RX_LAST_BYTE_VALID_MSK) >>
-					  RX_LAST_BYTE_VALID_SHFT) : 0, st);
-	}
 	msm_geni_serial_stop_rx(uport);
-	if (uport->mapbase == 0x898000) {
-		u32 st = geni_read_reg_nolog(uport->membase,
-					     SE_GENI_RX_FIFO_STATUS);
-		pr_info("bt-fifo: post-stop rx_wc %u status 0x%x (baud %u -> new)\n",
-			st & RX_FIFO_WC_MSK, st, port->cur_baud);
-	}
 	port->bypass_flow_control = false;
 
 	/* baud rate */
@@ -2907,13 +2874,6 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 		tx_parity_cfg, rx_trans_cfg, rx_parity_cfg, bits_per_char,
 		stop_bit_len, ser_clk_cfg, clk_idx);
 
-	if (uport->mapbase == 0x898000)
-		dev_info(uport->dev,
-			 "bt-clk: baud %u sampling %d desired %lu -> idx %u root %lu div %d actual %lu (diff %d) manual_flow %d\n",
-			 baud, uart_sampling, desired_rate, clk_idx, clk_rate,
-			 clk_div, clk_get_rate(port->serial_rsc.se_clk),
-			 clk_freq_diff, port->manual_flow);
-
 	IPC_LOG_MSG(port->ipc_log_misc, "%s: baud %d\n", __func__, baud);
 	IPC_LOG_MSG(port->ipc_log_misc, "Tx: trans_cfg%d parity %d\n",
 						tx_trans_cfg, tx_parity_cfg);
@@ -2923,12 +2883,6 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 				bits_per_char, stop_bit_len);
 exit_set_termios:
 	msm_geni_serial_start_rx(uport);
-	if (uport->mapbase == 0x898000) {
-		u32 st = geni_read_reg_nolog(uport->membase,
-					     SE_GENI_RX_FIFO_STATUS);
-		pr_info("bt-fifo: post-start_rx rx_wc %u status 0x%x baud %u\n",
-			st & RX_FIFO_WC_MSK, st, port->cur_baud);
-	}
 	if (!uart_console(uport))
 		msm_geni_serial_power_off(uport);
 	return;
@@ -3815,6 +3769,7 @@ static void msm_geni_serial_allow_rx(struct msm_geni_serial_port *port)
 					__func__, uart_manual_rfr);
 
 	/* To give control of RFR back to HW */
+	port->manual_flow = false;
 	msm_geni_serial_set_manual_flow(true, port);
 }
 
