@@ -29,6 +29,11 @@
 #include <linux/workqueue.h>
 
 /* UART specific GENI registers */
+#ifndef SE_GENI_CLK_SEL
+#define SE_GENI_CLK_SEL			(0x7C)
+#endif
+#define GENI_CLK_SEL_MSK		(GENMASK(3, 0))
+
 #define SE_UART_LOOPBACK_CFG		(0x22C)
 #define SE_UART_TX_TRANS_CFG		(0x25C)
 #define SE_UART_TX_WORD_LEN		(0x268)
@@ -2653,7 +2658,7 @@ exit_startup:
 static void geni_serial_write_term_regs(struct uart_port *uport, u32 loopback,
 		u32 tx_trans_cfg, u32 tx_parity_cfg, u32 rx_trans_cfg,
 		u32 rx_parity_cfg, u32 bits_per_char, u32 stop_bit_len,
-		u32 s_clk_cfg)
+		u32 s_clk_cfg, u32 clk_idx)
 {
 	geni_write_reg_nolog(loopback, uport->membase, SE_UART_LOOPBACK_CFG);
 	geni_write_reg_nolog(tx_trans_cfg, uport->membase,
@@ -2672,6 +2677,8 @@ static void geni_serial_write_term_regs(struct uart_port *uport, u32 loopback,
 						SE_UART_TX_STOP_BIT_LEN);
 	if (!uart_console(uport))
 		se_config_packing(uport->membase, bits_per_char, 4, false);
+	geni_write_reg_nolog(clk_idx & GENI_CLK_SEL_MSK, uport->membase,
+						SE_GENI_CLK_SEL);
 	geni_write_reg_nolog(s_clk_cfg, uport->membase, GENI_SER_M_CLK_CFG);
 	geni_write_reg_nolog(s_clk_cfg, uport->membase, GENI_SER_S_CLK_CFG);
 	geni_read_reg_nolog(uport->membase, GENI_SER_M_CLK_CFG);
@@ -2811,20 +2818,6 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 			"src_clk freq_diff:%d baud:%d clk_rate:%d clk_div:%d\n",
 			clk_freq_diff, baud, clk_rate, clk_div);
 
-	/*
-	 * Trace the BT HSUART (0x898000) clock selection. At 3.2 Mbps with 32x
-	 * oversampling the SE needs a 102.4 MHz root; a lower root undersamples
-	 * and corrupts the HCI stream (invalid proto byte 0xF8/0xF9). Dump the
-	 * chosen DFS index, the root it resolved to and the effective rate so a
-	 * wrong level is visible without CONFIG_DEBUG_FS.
-	 */
-	if (uport->mapbase == 0x898000)
-		dev_info(uport->dev,
-			 "bt-clk: baud %u sampling %d desired %lu -> idx %u root %lu div %d effective %lu (diff %d)\n",
-			 baud, uart_sampling, desired_rate, clk_idx, clk_rate,
-			 clk_div, clk_div ? clk_rate / clk_div : 0,
-			 clk_freq_diff);
-
 	uport->uartclk = clk_rate;
 	clk_set_rate(port->serial_rsc.se_clk, clk_rate);
 	ser_clk_cfg |= SER_CLK_EN;
@@ -2901,7 +2894,14 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 
 	geni_serial_write_term_regs(uport, port->loopback, tx_trans_cfg,
 		tx_parity_cfg, rx_trans_cfg, rx_parity_cfg, bits_per_char,
-		stop_bit_len, ser_clk_cfg);
+		stop_bit_len, ser_clk_cfg, clk_idx);
+
+	if (uport->mapbase == 0x898000)
+		dev_info(uport->dev,
+			 "bt-clk: baud %u sampling %d desired %lu -> idx %u root %lu div %d actual %lu (diff %d)\n",
+			 baud, uart_sampling, desired_rate, clk_idx, clk_rate,
+			 clk_div, clk_get_rate(port->serial_rsc.se_clk),
+			 clk_freq_diff);
 
 	IPC_LOG_MSG(port->ipc_log_misc, "%s: baud %d\n", __func__, baud);
 	IPC_LOG_MSG(port->ipc_log_misc, "Tx: trans_cfg%d parity %d\n",
