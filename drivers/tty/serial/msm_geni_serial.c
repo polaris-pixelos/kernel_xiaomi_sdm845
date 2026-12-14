@@ -2028,6 +2028,16 @@ static int msm_geni_serial_handle_dma_rx(struct uart_port *uport, bool drop_rx)
 		}
 	}
 
+	if (uport->mapbase == 0x898000 && msm_port->cur_baud > 1000000) {
+		static int bt_dma_rx_logs;
+		if (bt_dma_rx_logs < 8) {
+			bt_dma_rx_logs++;
+			pr_info("bt-dma-rx: baud %u n %u bytes %*ph\n",
+				msm_port->cur_baud, rx_bytes,
+				rx_bytes > 16 ? 16 : rx_bytes,
+				msm_port->rx_buf);
+		}
+	}
 	tport = &uport->state->port;
 	ret = tty_insert_flip_string(tport,
 				     (unsigned char *)(msm_port->rx_buf),
@@ -2882,7 +2892,8 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 	if (termios->c_cflag & CRTSCTS) {
 		tx_trans_cfg &= ~UART_CTS_MASK;
 		uport->status |= UPSTAT_AUTOCTS;
-		msm_geni_serial_set_manual_flow(true, port);
+		if (!port->manual_flow)
+			msm_geni_serial_set_manual_flow(true, port);
 	} else {
 		tx_trans_cfg |= UART_CTS_MASK;
 		msm_geni_serial_set_manual_flow(false, port);
@@ -2898,10 +2909,10 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 
 	if (uport->mapbase == 0x898000)
 		dev_info(uport->dev,
-			 "bt-clk: baud %u sampling %d desired %lu -> idx %u root %lu div %d actual %lu (diff %d)\n",
+			 "bt-clk: baud %u sampling %d desired %lu -> idx %u root %lu div %d actual %lu (diff %d) manual_flow %d\n",
 			 baud, uart_sampling, desired_rate, clk_idx, clk_rate,
 			 clk_div, clk_get_rate(port->serial_rsc.se_clk),
-			 clk_freq_diff);
+			 clk_freq_diff, port->manual_flow);
 
 	IPC_LOG_MSG(port->ipc_log_misc, "%s: baud %d\n", __func__, baud);
 	IPC_LOG_MSG(port->ipc_log_misc, "Tx: trans_cfg%d parity %d\n",
