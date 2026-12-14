@@ -2905,11 +2905,21 @@ static int qseecom_load_app(struct qseecom_dev_handle *data, void __user *argp)
 			goto loadapp_err;
 		}
 
+		if (!strncmp(load_img_req.img_name, "fpc", 3))
+			pr_info("qseecom_load_app(%s): mdt_len=%u img_len=%u pa=%pa len=%zu arch=%u qsee_ver=0x%x\n",
+				load_img_req.img_name, load_img_req.mdt_len,
+				load_img_req.img_len, &pa, len,
+				load_img_req.app_arch, qseecom.qsee_version);
+
 		/*  SCM_CALL  to load the app and get the app_id back */
 		ret = qseecom_scm_call(SCM_SVC_TZSCHEDULER, 1, cmd_buf,
 			cmd_len, &resp, sizeof(resp));
 		if (ret) {
-			pr_err("scm_call to load app failed\n");
+			pr_err("scm_call to load app failed: name=%s mdt_len=%u img_len=%u pa=%pa len=%zu arch=%u qsee_ver=0x%x ret=%d\n",
+				load_img_req.img_name, load_img_req.mdt_len,
+				load_img_req.img_len, &pa, len,
+				load_img_req.app_arch, qseecom.qsee_version,
+				ret);
 			ret = -EINVAL;
 			goto loadapp_err;
 		}
