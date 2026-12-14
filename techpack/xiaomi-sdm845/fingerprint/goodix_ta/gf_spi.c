@@ -780,7 +780,6 @@ static int gf_probe(struct platform_device *pdev)
 	unsigned long minor;
 	int i;
 	struct device_node *np;
-	int gpio;
 	
     printk(KERN_DEBUG "gf_probe: Starting probe for device\n");
 
@@ -805,21 +804,6 @@ static int gf_probe(struct platform_device *pdev)
 		pr_err("gf_probe: of_node is NULL\n");
 		goto error_hw;
 	}
-
-	gpio = of_get_named_gpio(np, "goodix,gpio-reset", 0);
-	pr_info("gf_probe: goodix,gpio-reset = %d\n", gpio);
-
-	gpio = of_get_named_gpio(np, "goodix,gpio-irq", 0);
-	pr_info("gf_probe: goodix,gpio-irq = %d\n", gpio);
-
-	gpio = of_get_named_gpio(np, "fp-gpio-pwr", 0);
-	pr_info("gf_probe: fp-gpio-pwr = %d\n", gpio);
-
-	gpio = of_get_named_gpio(np, "compatible", 0);
-	pr_info("gf_probe: compatible = %d\n", gpio);
-
-	gpio = of_get_named_gpio(np, "status", 0);
-	pr_info("gf_probe: status = %d\n", gpio);
 
     printk(KERN_DEBUG "gf_probe: Parsing device tree\n");
 
