@@ -5353,11 +5353,14 @@ static int _sde_crtc_get_output_fence(struct drm_crtc *crtc,
 		offset++;
 
 	/*
-	 * Hwcomposer now queries the fences using the commit list in atomic
-	 * commit ioctl. The offset should be set to next timeline
-	 * which will be incremented during the prepare commit phase
+	 * Hwcomposer queries the fences either inside the atomic commit ioctl
+	 * (before prepare_fence increments commit_count, requiring +1 offset)
+	 * or post-commit via legacy drmModeObjectSetProperty (where
+	 * state->state->skip_commit is set and commit_count is already
+	 * incremented).
 	 */
-	offset++;
+	if (!state->state || !state->state->skip_commit)
+		offset++;
 
 	return sde_fence_create(sde_crtc->output_fence, val, offset);
 }

@@ -476,8 +476,11 @@ retry:
 						       obj_to_connector(obj),
 						       prop_value);
 	} else {
+		if (!strcmp(prop->name, "output_fence") ||
+		    !strcmp(prop->name, "RETIRE_FENCE"))
+			state->skip_commit = true;
 		ret = drm_atomic_set_property(state, obj, prop, prop_value);
-		if (ret)
+		if (ret || state->skip_commit)
 			goto out;
 		ret = drm_atomic_commit(state);
 	}

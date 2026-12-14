@@ -1435,12 +1435,15 @@ static int sde_connector_atomic_set_property(struct drm_connector *connector,
 		 * requesting for the retire fence
 		 */
 		if (prev_user_fd == -1) {
+			uint32_t offset = (state->state &&
+					state->state->skip_commit) ? 0 : 1;
+
 			/*
 			 * update the offset to a timeline for
 			 * commit completion
 			 */
 			rc = sde_fence_create(c_conn->retire_fence,
-						&fence_user_fd, 1);
+						&fence_user_fd, offset);
 			if (rc) {
 				SDE_ERROR("fence create failed rc:%d\n", rc);
 				goto end;
