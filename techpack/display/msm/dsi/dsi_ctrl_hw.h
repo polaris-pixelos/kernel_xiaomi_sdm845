@@ -854,6 +854,12 @@ struct dsi_ctrl_hw_ops {
 	 * @cmd_mode:»       Boolean to indicate command mode operation.
 	 */
 	u32 (*log_line_count)(struct dsi_ctrl_hw *ctrl, bool cmd_mode);
+
+	/**
+	 * hw.ops.reset_trig_ctrl() - resets DMA schedule control register
+	 * @ctrl:	Pointer to the controller host hardware.
+	 */
+	void (*reset_trig_ctrl)(struct dsi_ctrl_hw *ctrl);
 };
 
 /*
@@ -903,6 +909,7 @@ struct dsi_ctrl_hw {
 
 	bool phy_isolation_enabled;
 	bool null_insertion_enabled;
+	bool reset_trig_ctrl;
 };
 
 #endif /* _DSI_CTRL_HW_H_ */

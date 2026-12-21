@@ -48,9 +48,21 @@ void dsi_ctrl_hw_22_schedule_dma_cmd(struct dsi_ctrl_hw *ctrl, int line_no)
 
 	reg = DSI_R32(ctrl, DSI_DMA_SCHEDULE_CTRL);
 	reg |= BIT(28);
+	reg &= ~0xffff;
 	reg |= (line_no & 0xffff);
 
 	DSI_W32(ctrl, DSI_DMA_SCHEDULE_CTRL, reg);
+	ctrl->reset_trig_ctrl = true;
+}
+
+/**
+ * dsi_ctrl_hw_22_reset_trigger_controls() - reset DSI DMA schedule control
+ * @ctrl:         Pointer to the controller host hardware.
+ */
+void dsi_ctrl_hw_22_reset_trigger_controls(struct dsi_ctrl_hw *ctrl)
+{
+	DSI_W32(ctrl, DSI_DMA_SCHEDULE_CTRL, 0x0);
+	ctrl->reset_trig_ctrl = false;
 }
 
 /*
