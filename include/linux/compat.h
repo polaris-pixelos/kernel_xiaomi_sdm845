@@ -610,6 +610,9 @@ asmlinkage long compat_sys_getdents(unsigned int fd,
 asmlinkage long compat_sys_lseek(unsigned int, compat_off_t, unsigned int);
 asmlinkage ssize_t compat_sys_readv(compat_ulong_t fd,
 		const struct compat_iovec __user *vec, compat_ulong_t vlen);
+asmlinkage ssize_t compat_sys_process_madvise(int pidfd,
+		const struct compat_iovec __user *vec,
+		compat_size_t vlen, int behavior, unsigned int flags);
 asmlinkage ssize_t compat_sys_writev(compat_ulong_t fd,
 		const struct compat_iovec __user *vec, compat_ulong_t vlen);
 /* No generic prototype for pread64 and pwrite64 */

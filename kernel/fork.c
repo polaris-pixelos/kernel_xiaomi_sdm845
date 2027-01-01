@@ -1751,6 +1751,28 @@ const struct file_operations pidfd_fops = {
 #endif
 };
 
+struct pid *pidfd_get_pid(unsigned int fd, unsigned int *flags)
+{
+	struct fd f;
+	struct pid *pid;
+
+	f = fdget(fd);
+	if (!f.file)
+		return ERR_PTR(-EBADF);
+
+	if (f.file->f_op != &pidfd_fops) {
+		fdput(f);
+		return ERR_PTR(-EINVAL);
+	}
+
+	pid = get_pid(f.file->private_data);
+	if (flags)
+		*flags = f.file->f_flags;
+	fdput(f);
+
+	return pid;
+}
+
 static void copy_oom_score_adj(u64 clone_flags, struct task_struct *tsk)
 {
 	/* Skip if kernel thread */
