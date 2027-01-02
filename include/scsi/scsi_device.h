@@ -201,6 +201,7 @@ struct scsi_device {
 	unsigned lun_in_cdb:1;		/* Store LUN bits in CDB[1] */
 	unsigned unmap_limit_for_ws:1;	/* Use the UNMAP limit for WRITE SAME */
 	unsigned use_rpm_auto:1; /* Enable runtime PM auto suspend */
+	unsigned is_nonrot:1;	/* Device is non-rotational (e.g. UFS flash) */
 
 #define SCSI_DEFAULT_AUTOSUSPEND_DELAY  -1
 	int autosuspend_delay;
